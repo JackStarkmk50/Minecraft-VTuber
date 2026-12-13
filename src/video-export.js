@@ -15,21 +15,64 @@ export const EXPORT_RESOLUTIONS = {
   '1080p': [1920, 1080],
 };
 
-export function pickMimeType(withAudio) {
-  const candidates = withAudio
-    ? [
-        'video/webm;codecs=vp9,opus',
-        'video/webm;codecs=vp8,opus',
-        'video/webm;codecs=vp9',
-        'video/webm;codecs=vp8',
-        'video/webm',
-      ]
-    : [
-        'video/webm;codecs=vp9',
-        'video/webm;codecs=vp8',
-        'video/webm',
-      ];
-  return candidates.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
+export function supportedExportFormats(withAudio = true) {
+  const mp4Candidates = withAudio
+    ? ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.4d401f,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4']
+    : ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1.4d401f', 'video/mp4;codecs=avc1', 'video/mp4'];
+  const webmCandidates = withAudio
+    ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+    : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const find = (list) => list.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
+  return {
+    mp4: find(mp4Candidates),
+    webm: find(webmCandidates),
+  };
+}
+
+export function pickMimeType(format, withAudio) {
+  const sup = supportedExportFormats(withAudio);
+  if (format === 'mp4') {
+    if (sup.mp4) return { format: 'mp4', mimeType: sup.mp4 };
+    return { format: 'webm', mimeType: sup.webm };
+  }
+  return { format: 'webm', mimeType: sup.webm };
+}
+
+/**
+ * Patch the EBML Duration element inside a MediaRecorder WebM blob so VLC and other
+ * desktop players display the real total duration instead of unknown/0:00.
+ */
+async function fixWebmDuration(blob, durationMs) {
+  try {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    const dv = new DataView(buf.buffer);
+    // EBML Segment Info ID: 0x1549A966, Duration ID: 0x4489
+    const findBytes = (pat, start = 0, limit = Math.min(buf.length, 65536)) => {
+      outer: for (let i = start; i <= limit - pat.length; i++) {
+        for (let j = 0; j < pat.length; j++) if (buf[i + j] !== pat[j]) continue outer;
+        return i;
+      }
+      return -1;
+    };
+    const infoIdx = findBytes([0x15, 0x49, 0xa9, 0x66], 0, Math.min(buf.length, 65536));
+    if (infoIdx < 0) return blob;
+    const durIdx = findBytes([0x44, 0x89], infoIdx, Math.min(buf.length, infoIdx + 4096));
+    if (durIdx < 0 || durIdx + 3 >= buf.length) return blob;
+    const sizeByte = buf[durIdx + 2];
+    const dataOffset = durIdx + 3;
+    // Standard EBML VINT sizes: 0x84 = 4-byte float, 0x88 = 8-byte double
+    if (sizeByte === 0x84 && dataOffset + 4 <= buf.length) {
+      dv.setFloat32(dataOffset, durationMs, false);
+      return new Blob([buf], { type: blob.type });
+    }
+    if (sizeByte === 0x88 && dataOffset + 8 <= buf.length) {
+      dv.setFloat64(dataOffset, durationMs, false);
+      return new Blob([buf], { type: blob.type });
+    }
+    return blob;
+  } catch {
+    return blob;
+  }
 }
 
 function cloneArm(a) {
@@ -118,6 +161,7 @@ function drawBackground(ctx, w, h, settings) {
 
 export async function exportTrackedVideo(app, file, opts = {}) {
   const resolution = opts.resolution === '720p' ? '720p' : '1080p';
+  const reqFormat = opts.format === 'mp4' ? 'mp4' : 'webm';
   const [outW, outH] = EXPORT_RESOLUTIONS[resolution];
   const fps = opts.fps || 30;
   const includeAudio = opts.includeAudio !== false;
@@ -243,7 +287,9 @@ export async function exportTrackedVideo(app, file, opts = {}) {
       }
     }
 
-    const mimeType = pickMimeType(hasAudio);
+    const picked = pickMimeType(reqFormat, hasAudio);
+    const actualFormat = picked.format;
+    const mimeType = picked.mimeType;
     const chunks = [];
     recorder = new MediaRecorder(stream, {
       ...(mimeType ? { mimeType } : {}),
@@ -269,7 +315,7 @@ export async function exportTrackedVideo(app, file, opts = {}) {
     // Draw initial frame before starting recorder so frame 0 is valid.
     await seekTo(video, 0, signal);
     drawPoseFrame(0);
-    recorder.start(250);
+    recorder.start();
     video.muted = false;
     await video.play();
 
@@ -305,11 +351,14 @@ export async function exportTrackedVideo(app, file, opts = {}) {
     recorder.stop();
     await stopped;
 
-    const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
-    const outName = `${baseName(file.name)}-vtuber-${resolution}.webm`;
+    let blob = new Blob(chunks, { type: mimeType || (actualFormat === 'mp4' ? 'video/mp4' : 'video/webm') });
+    if (actualFormat === 'webm') {
+      blob = await fixWebmDuration(blob, duration * 1000);
+    }
+    const outName = `${baseName(file.name)}-vtuber-${resolution}.${actualFormat}`;
     downloadBlob(blob, outName);
     onProgress({ phase: 'done', pct: 100, text: `Exported ${outName}` });
-    return { filename: outName, width: outW, height: outH, duration, frames: totalFrames, hasAudio };
+    return { filename: outName, format: actualFormat, width: outW, height: outH, duration, frames: totalFrames, hasAudio };
   } finally {
     cancelAnimationFrame(rafId);
     video.pause();

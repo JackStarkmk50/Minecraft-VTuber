@@ -18,7 +18,7 @@ import { PosePlayer, POSES } from './poses.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
 import { skinFromDataURL } from './skin.js';
-import { exportTrackedVideo } from './video-export.js';
+import { exportTrackedVideo, supportedExportFormats } from './video-export.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -890,6 +890,23 @@ class App {
   setupExportModal() {
     const modal = $('export-modal');
     const resBtns = modal.querySelectorAll('.res-btn');
+    const fmtSel = $('export-format');
+    const startBtn = $('export-start');
+    const syncLabel = () => {
+      startBtn.textContent = fmtSel.value === 'mp4' ? 'Export MP4' : 'Export WebM';
+    };
+    const sup = supportedExportFormats(true);
+    const mp4Opt = fmtSel.querySelector('option[value="mp4"]');
+    if (!sup.mp4 && mp4Opt) {
+      mp4Opt.disabled = true;
+      mp4Opt.textContent = 'MP4 (not supported in this browser)';
+      fmtSel.value = 'webm';
+    } else {
+      fmtSel.value = 'mp4';
+    }
+    syncLabel();
+    fmtSel.addEventListener('change', syncLabel);
+
     this._exportRes = '1080p';
     resBtns.forEach((btn) => btn.addEventListener('click', () => {
       if (this.exporting) return;
@@ -901,10 +918,9 @@ class App {
       modal.classList.remove('show');
       this._exportFile = null;
     });
-    $('export-start').addEventListener('click', async () => {
+    startBtn.addEventListener('click', async () => {
       const file = this._exportFile;
       if (!file || this.exporting) return;
-      const startBtn = $('export-start');
       const progWrap = $('export-progress');
       const progFill = $('export-fill');
       const progText = $('export-text');
@@ -912,6 +928,7 @@ class App {
       this.exporting = true;
       this._exportAbort = new AbortController();
       startBtn.disabled = true;
+      fmtSel.disabled = true;
       audioBox.disabled = true;
       progWrap.classList.add('show');
       progFill.style.width = '0%';
@@ -920,6 +937,7 @@ class App {
       try {
         const res = await exportTrackedVideo(this, file, {
           resolution: this._exportRes,
+          format: fmtSel.value,
           fps: 30,
           includeAudio: audioBox.checked,
           signal: this._exportAbort.signal,
@@ -938,6 +956,7 @@ class App {
         this._exportAbort = null;
         this._exportFile = null;
         startBtn.disabled = false;
+        fmtSel.disabled = false;
         audioBox.disabled = false;
         progWrap.classList.remove('show');
         this.stage.resize();

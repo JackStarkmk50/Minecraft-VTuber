@@ -139,6 +139,8 @@
     #export-modal .res-btn small { display: block; font-size: 11px; color: #9ea4b5; margin-top: 2px; }
     #export-modal .res-btn.on { border-color: #7fd4c4; background: #1d3538; color: #fff; }
     #export-modal .opt-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 16px; font-size: 12px; color: #d5d8e2; cursor: pointer; }
+    #export-modal .fmt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 10px; font-size: 12px; color: #d5d8e2; }
+    #export-format { padding: 6px 10px; border-radius: 7px; border: 1px solid #343a4b; background: #222634; color: #e8e9ee; font: inherit; cursor: pointer; }
     #export-modal .progress-wrap { display: none; margin: 10px 0 14px; }
     #export-modal .progress-wrap.show { display: block; }
     #export-modal .progress-bar { height: 6px; border-radius: 99px; background: #2a2f3d; overflow: hidden; }
@@ -195,6 +197,13 @@
         <button type="button" class="res-btn" data-res="720p">720p HD<small>1280 × 720</small></button>
         <button type="button" class="res-btn on" data-res="1080p">1080p Full HD<small>1920 × 1080</small></button>
       </div>
+      <label class="fmt-row" for="export-format">
+        <span>Output format</span>
+        <select id="export-format">
+          <option value="mp4">MP4 (H.264)</option>
+          <option value="webm">WebM (VP9/VP8)</option>
+        </select>
+      </label>
       <label class="opt-row"><input id="export-audio" type="checkbox" checked> Include original audio (if present)</label>
       <div class="progress-wrap" id="export-progress">
         <div class="progress-bar"><div class="progress-fill" id="export-fill"></div></div>
@@ -202,7 +211,7 @@
       </div>
       <div class="actions">
         <button type="button" id="export-cancel">Cancel</button>
-        <button type="button" id="export-start">Export WebM</button>
+        <button type="button" id="export-start">Export</button>
       </div>
     </div>
   </div>
