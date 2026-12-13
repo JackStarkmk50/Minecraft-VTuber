@@ -18,6 +18,7 @@ import { PosePlayer, POSES } from './poses.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
 import { skinFromDataURL } from './skin.js';
+import { exportTrackedVideo } from './video-export.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -300,6 +301,7 @@ class App {
   }
 
   frame(background = false) {
+    if (this.exporting) return;
     const now = performance.now();
     if (this.overlay) return this.overlayFrame(now);
     if (!background) this.lastAnimFrame = now;
@@ -844,7 +846,10 @@ class App {
       $('poses-btn').classList.toggle('on', !list.hidden);
     });
     $('btn-cam').addEventListener('click', () => this.toggleCamera());
+    $('btn-video').addEventListener('click', () => $('file-video').click());
     $('btn-cal').addEventListener('click', () => this.calibrate());
+    $('file-video').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) this.openExportModal(f); e.target.value = ''; });
+    this.setupExportModal();
     $('file-skin').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) this.loadSkinFile(f); e.target.value = ''; });
     $('file-settings').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) this.applyImported(f); e.target.value = ''; });
     $('file-bg').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) this.setBackgroundFile(f); e.target.value = ''; });
@@ -881,6 +886,72 @@ class App {
     const hidden = document.body.classList.toggle('hide-ui');
     $('ui-toggle').setAttribute('aria-pressed', String(hidden));
     $('ui-toggle').textContent = hidden ? 'Show GUI' : 'Hide GUI';
+  }
+  setupExportModal() {
+    const modal = $('export-modal');
+    const resBtns = modal.querySelectorAll('.res-btn');
+    this._exportRes = '1080p';
+    resBtns.forEach((btn) => btn.addEventListener('click', () => {
+      if (this.exporting) return;
+      this._exportRes = btn.dataset.res;
+      resBtns.forEach((b) => b.classList.toggle('on', b === btn));
+    }));
+    $('export-cancel').addEventListener('click', () => {
+      if (this.exporting) { this._exportAbort?.abort(); return; }
+      modal.classList.remove('show');
+      this._exportFile = null;
+    });
+    $('export-start').addEventListener('click', async () => {
+      const file = this._exportFile;
+      if (!file || this.exporting) return;
+      const startBtn = $('export-start');
+      const progWrap = $('export-progress');
+      const progFill = $('export-fill');
+      const progText = $('export-text');
+      const audioBox = $('export-audio');
+      this.exporting = true;
+      this._exportAbort = new AbortController();
+      startBtn.disabled = true;
+      audioBox.disabled = true;
+      progWrap.classList.add('show');
+      progFill.style.width = '0%';
+      progText.textContent = 'Starting…';
+      if (this.tracker.running) this.stopCamera();
+      try {
+        const res = await exportTrackedVideo(this, file, {
+          resolution: this._exportRes,
+          fps: 30,
+          includeAudio: audioBox.checked,
+          signal: this._exportAbort.signal,
+          onProgress: ({ pct, text }) => {
+            progFill.style.width = `${pct}%`;
+            progText.textContent = text;
+          },
+        });
+        this.toast(`Saved ${res.filename} (${res.width}×${res.height})`);
+        modal.classList.remove('show');
+      } catch (e) {
+        if (e?.name === 'AbortError') this.toast('Video export cancelled');
+        else { console.error(e); this.toast(e?.message || 'Video export failed', true); }
+      } finally {
+        this.exporting = false;
+        this._exportAbort = null;
+        this._exportFile = null;
+        startBtn.disabled = false;
+        audioBox.disabled = false;
+        progWrap.classList.remove('show');
+        this.stage.resize();
+      }
+    });
+  }
+  openExportModal(file) {
+    if (this.exporting) return;
+    this._exportFile = file;
+    $('export-file').textContent = file.name;
+    $('export-progress').classList.remove('show');
+    $('export-fill').style.width = '0%';
+    $('export-text').textContent = '';
+    $('export-modal').classList.add('show');
   }
   status(text, level = 'ok', quiet = false) {
     if (quiet && this._statusText === text) return;

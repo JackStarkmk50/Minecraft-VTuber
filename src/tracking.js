@@ -44,6 +44,7 @@ export class FaceTracker {
     this.poseImage = null;    // latest pose landmarks, normalised image coords (+ visibility)
     this.poseWorld = null;    // latest pose landmarks, metres, hip-centred
     this.lastSeen = 0;
+    this.lastDetectTs = 0;
     this.fps = 0;
     this._frames = 0; this._fpsT = performance.now();
     this._m = new THREE.Matrix4();
@@ -170,53 +171,74 @@ export class FaceTracker {
       if (v.currentTime === this.lastVideoTime) return false;
       this.lastVideoTime = v.currentTime;
     }
-    const ts = performance.now();
+    const ts = Math.max(performance.now(), this.lastDetectTs + 1);
+    this.lastDetectTs = ts;
     // Track a copy of the frame on a canvas, and show that same canvas as the preview, so the
     // outline always lines up with what was tracked (phones can lay out or rotate the <video>
     // element differently from the frames it delivers).
     const frame = this.copyFrame(v);
-    const res = this.landmarker.detectForVideo(frame, ts);
-    const tFace = performance.now();
-    this._poseTick = (this._poseTick || 0) + 1;
-    if (this.pose && this._poseTick >= this.bodyEvery) {
-      this._poseTick = 0;
-      const pr = this.pose.detectForVideo(frame, ts);
-      this.poseImage = pr.landmarks?.[0] ?? null;
-      this.poseWorld = pr.worldLandmarks?.[0] ?? null;
-      this.poseMs += (performance.now() - tFace - this.poseMs) * 0.1;
-    }
-    this.faceMs += (tFace - ts - this.faceMs) * 0.1;
+    const det = this.detectCanvas(frame, ts, false);
+    this.seq++;
+    this.landmarks = det.landmarks;
+    if (this.landmarks) this.lastLandmarks = this.landmarks;
+    this.poseImage = det.poseImage;
+    this.poseWorld = det.poseWorld;
+    this.raw = det.raw;
+    if (this.raw) this.lastSeen = performance.now();
     this._frames++;
     const now = performance.now();
     if (now - this._fpsT > 1000) { this.fps = (this._frames * 1000) / (now - this._fpsT); this._frames = 0; this._fpsT = now; }
-
-    this.seq++;
-    this.landmarks = res.faceLandmarks?.[0] ?? null;
-    if (this.landmarks) this.lastLandmarks = this.landmarks;
-    if (!res.facialTransformationMatrixes?.length) { this.raw = null; return true; }
-    this._m.fromArray(res.facialTransformationMatrixes[0].data);
-    this._m.decompose(this._p, this._q, this._s);
-    this._e.setFromQuaternion(this._q, 'YXZ');
-    const bs = {};
-    for (const c of res.faceBlendshapes?.[0]?.categories ?? []) bs[c.categoryName] = c.score;
-    const b = (name) => bs[name] ?? 0;
-    this.raw = {
-      yaw: this._e.y, pitch: this._e.x, roll: this._e.z,
-      x: this._p.x, y: this._p.y, z: this._p.z,            // centimetres-ish, camera space
-      blinkL: bs.eyeBlinkLeft ?? 0, blinkR: bs.eyeBlinkRight ?? 0,  // subject's own left/right
-      jaw: bs.jawOpen ?? 0,
-      // For the designed face (facerig.js). + = towards the subject's own left / up / raised / smiling.
-      gazeX: (b('eyeLookOutLeft') + b('eyeLookInRight') - b('eyeLookInLeft') - b('eyeLookOutRight')) / 2,
-      gazeY: (b('eyeLookUpLeft') + b('eyeLookUpRight') - b('eyeLookDownLeft') - b('eyeLookDownRight')) / 2,
-      // The same for each eye alone (accessibility: one-eye tracking).
-      gazeLX: b('eyeLookOutLeft') - b('eyeLookInLeft'), gazeLY: b('eyeLookUpLeft') - b('eyeLookDownLeft'),
-      gazeRX: b('eyeLookInRight') - b('eyeLookOutRight'), gazeRY: b('eyeLookUpRight') - b('eyeLookDownRight'),
-      browL: (b('browInnerUp') + b('browOuterUpLeft')) / 2 - b('browDownLeft'),
-      browR: (b('browInnerUp') + b('browOuterUpRight')) / 2 - b('browDownRight'),
-      smile: (b('mouthSmileLeft') + b('mouthSmileRight') - b('mouthFrownLeft') - b('mouthFrownRight')) / 2,
-    };
-    this.lastSeen = now;
     return true;
+  }
+
+  /** Run MediaPipe face (+ optional body) tracking on a canvas frame with strictly monotonic timestamps. */
+  detectCanvas(frame, inputTs, forcePose = false) {
+    const ts = Math.max(inputTs, this.lastDetectTs + 1);
+    this.lastDetectTs = ts;
+    const t0 = performance.now();
+    const res = this.landmarker.detectForVideo(frame, ts);
+    const tFace = performance.now();
+    let poseImage = this.poseImage;
+    let poseWorld = this.poseWorld;
+    this._poseTick = (this._poseTick || 0) + 1;
+    if (this.pose && (forcePose || this._poseTick >= this.bodyEvery)) {
+      this._poseTick = 0;
+      const pr = this.pose.detectForVideo(frame, ts);
+      poseImage = pr.landmarks?.[0] ?? null;
+      poseWorld = pr.worldLandmarks?.[0] ?? null;
+      this.poseMs += (performance.now() - tFace - this.poseMs) * 0.1;
+    } else if (!this.pose) {
+      poseImage = null;
+      poseWorld = null;
+    }
+    this.faceMs += (tFace - t0 - this.faceMs) * 0.1;
+
+    const landmarks = res.faceLandmarks?.[0] ?? null;
+    let raw = null;
+    if (res.facialTransformationMatrixes?.length) {
+      this._m.fromArray(res.facialTransformationMatrixes[0].data);
+      this._m.decompose(this._p, this._q, this._s);
+      this._e.setFromQuaternion(this._q, 'YXZ');
+      const bs = {};
+      for (const c of res.faceBlendshapes?.[0]?.categories ?? []) bs[c.categoryName] = c.score;
+      const b = (name) => bs[name] ?? 0;
+      raw = {
+        yaw: this._e.y, pitch: this._e.x, roll: this._e.z,
+        x: this._p.x, y: this._p.y, z: this._p.z,            // centimetres-ish, camera space
+        blinkL: bs.eyeBlinkLeft ?? 0, blinkR: bs.eyeBlinkRight ?? 0,  // subject's own left/right
+        jaw: bs.jawOpen ?? 0,
+        // For the designed face (facerig.js). + = towards the subject's own left / up / raised / smiling.
+        gazeX: (b('eyeLookOutLeft') + b('eyeLookInRight') - b('eyeLookInLeft') - b('eyeLookOutRight')) / 2,
+        gazeY: (b('eyeLookUpLeft') + b('eyeLookUpRight') - b('eyeLookDownLeft') - b('eyeLookDownRight')) / 2,
+        // The same for each eye alone (accessibility: one-eye tracking).
+        gazeLX: b('eyeLookOutLeft') - b('eyeLookInLeft'), gazeLY: b('eyeLookUpLeft') - b('eyeLookDownLeft'),
+        gazeRX: b('eyeLookInRight') - b('eyeLookOutRight'), gazeRY: b('eyeLookUpRight') - b('eyeLookDownRight'),
+        browL: (b('browInnerUp') + b('browOuterUpLeft')) / 2 - b('browDownLeft'),
+        browR: (b('browInnerUp') + b('browOuterUpRight')) / 2 - b('browDownRight'),
+        smile: (b('mouthSmileLeft') + b('mouthSmileRight') - b('mouthFrownLeft') - b('mouthFrownRight')) / 2,
+      };
+    }
+    return { ts, landmarks, poseImage, poseWorld, raw };
   }
 }
 

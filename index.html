@@ -129,6 +129,27 @@
     #busy .card b { font-size: 14px; } #busy .card p { margin: 4px 0 0; color: #b9bfcc; font-size: 12.5px; }
     #busy .spin { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 3px solid #3a4152; border-top-color: #7fd4c4; animation: busy-spin 0.9s linear infinite; }
     @keyframes busy-spin { to { transform: rotate(360deg); } }
+    #export-modal { position: fixed; inset: 0; z-index: 2300; display: none; place-items: center; background: #0b0d14cc; backdrop-filter: blur(4px); }
+    #export-modal.show { display: grid; }
+    #export-modal .card { width: min(360px, calc(100vw - 32px)); padding: 18px 20px; border-radius: 12px; background: #161922f5; box-shadow: 0 12px 40px #000b; }
+    #export-modal h3 { margin: 0 0 6px; font-size: 15px; }
+    #export-modal .file-name { margin: 0 0 14px; font-size: 12px; color: #9ea4b5; word-break: break-all; }
+    #export-modal .res-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    #export-modal .res-btn { padding: 10px 8px; border-radius: 8px; border: 1px solid #343a4b; background: #222634; color: #e8e9ee; cursor: pointer; font: inherit; text-align: center; }
+    #export-modal .res-btn small { display: block; font-size: 11px; color: #9ea4b5; margin-top: 2px; }
+    #export-modal .res-btn.on { border-color: #7fd4c4; background: #1d3538; color: #fff; }
+    #export-modal .opt-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 16px; font-size: 12px; color: #d5d8e2; cursor: pointer; }
+    #export-modal .progress-wrap { display: none; margin: 10px 0 14px; }
+    #export-modal .progress-wrap.show { display: block; }
+    #export-modal .progress-bar { height: 6px; border-radius: 99px; background: #2a2f3d; overflow: hidden; }
+    #export-modal .progress-fill { height: 100%; width: 0%; background: #7fd4c4; transition: width 0.12s linear; }
+    #export-modal .progress-text { margin-top: 6px; font-size: 12px; color: #b8bcc9; }
+    #export-modal .actions { display: flex; justify-content: flex-end; gap: 8px; }
+    #export-modal .actions button { padding: 7px 14px; border-radius: 7px; border: 0; font: inherit; cursor: pointer; }
+    #export-cancel { background: #2a2f3d; color: #e8e9ee; }
+    #export-start { background: #7fd4c4; color: #0f1419; font-weight: 600; }
+    #export-start:disabled { opacity: 0.45; cursor: not-allowed; }
+    #btn-video { white-space: nowrap; }
     body.overlay-mode #stage { cursor: default; }
     body.hide-ui .lil-gui.lil-root, body.hide-ui .lil-gui.root, body.hide-ui .hud:not(#toast):not(.keep) { display: none !important; }
     /* Hide/show button for touch screens (no H key). Not shown with a mouse, so it never ends up on stream. */
@@ -163,7 +184,27 @@
   <canvas id="stage"></canvas>
   <div id="topbar" class="hud">
     <button id="btn-cam" type="button">Start webcam</button>
+    <button id="btn-video" type="button" title="Upload a recorded video and export matching character movement (720p or 1080p)">Upload video</button>
     <button id="btn-cal" type="button" title="Look straight at the camera, then press. Keyboard: C">Calibrate</button>
+  </div>
+  <div id="export-modal" role="dialog" aria-modal="true" aria-labelledby="export-title">
+    <div class="card">
+      <h3 id="export-title">Export tracked video</h3>
+      <p class="file-name" id="export-file"></p>
+      <div class="res-row" role="radiogroup" aria-label="Export resolution">
+        <button type="button" class="res-btn" data-res="720p">720p HD<small>1280 × 720</small></button>
+        <button type="button" class="res-btn on" data-res="1080p">1080p Full HD<small>1920 × 1080</small></button>
+      </div>
+      <label class="opt-row"><input id="export-audio" type="checkbox" checked> Include original audio (if present)</label>
+      <div class="progress-wrap" id="export-progress">
+        <div class="progress-bar"><div class="progress-fill" id="export-fill"></div></div>
+        <div class="progress-text" id="export-text"></div>
+      </div>
+      <div class="actions">
+        <button type="button" id="export-cancel">Cancel</button>
+        <button type="button" id="export-start">Export WebM</button>
+      </div>
+    </div>
   </div>
   <div id="busy" role="status" aria-live="polite">
     <div class="card"><div class="spin"></div><div><b id="busy-title">Starting your webcam…</b><p id="busy-text"></p></div></div>
@@ -186,6 +227,7 @@
   <div id="drop" class="hud">Drop a skin PNG, a background image/video, or a settings file</div>
   <input id="file-skin" type="file" accept="image/png" hidden>
   <input id="file-bg" type="file" accept="image/*,video/*" hidden>
+  <input id="file-video" type="file" accept="video/*" hidden>
   <input id="file-settings" type="file" accept="application/json,.json" hidden>
   <script type="module" src="/src/main.js"></script>
 </body>
