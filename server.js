@@ -15,7 +15,7 @@ const PORT = Number(process.env.PORT) || 8417;
 // The app is offline: no Supabase settings, so src/cloud.js never connects.
 const CONFIG_JS = `export default ${JSON.stringify({ version: require('./package.json').version })};\n`;
 // Libraries the page loads from /vendor/... (served from node_modules).
-const VENDOR = ['three/', 'lil-gui/', '@mediapipe/tasks-vision/'];
+const VENDOR = ['three/', 'lil-gui/', '@mediapipe/tasks-vision/', 'mp4-muxer/', 'webm-muxer/'];
 
 const ROOT = __dirname;
 // The desktop app passes a folder in the user's profile (the app's own folder is read-only).

@@ -12,7 +12,9 @@
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.3",
     "lil-gui": "^0.21.0",
+    "mp4-muxer": "^5.2.2",
     "three": "^0.187.0",
+    "webm-muxer": "^5.1.4",
     "ws": "^8.23.1"
   },
   "private": true
