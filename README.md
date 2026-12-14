@@ -66,6 +66,7 @@ Pull or download the new version, run `npm install` again, then restart. Your se
 - **Skin:** drag a skin PNG onto the page or use *Upload skin PNG*. 64×64, legacy 64×32 and HD skins all work, and slim
   arms are detected automatically.
 - **Tracking:** press **Start webcam**, look straight at the camera, then press **Calibrate** (or **C**).
+- **Recorded video export:** press **Upload video** next to *Start webcam* to pick a recorded video, choose **720p** or **1080p** and **MP4** or **WebM**, and export a matching-length tracked avatar video with original audio.
 - **Faces:** *Expressions → Open face editor* paints the face for *Normal*, *Eyes closed*, *Talking* and *Loud*.
 - **Face designer:** *Expressions → Open face designer* builds a Story Mode-style face from separate parts: eyes, pupils
   that follow where you look, a closed eye, eyebrows that rise and lower with yours, and a mouth that smiles, frowns and
@@ -114,3 +115,7 @@ the MC Skin VTuber Studio app.
 - `start.bat`: Windows launcher (installs, starts the server, opens the full-speed browser window)
 - `src/fonts/Monocraft.ttf`: the nametag's Minecraft-style font, [Monocraft](https://github.com/IdreesInc/Monocraft) by Idrees
   Hassan, under the SIL Open Font License 1.1 (`src/fonts/Monocraft-LICENSE.txt`)
+
+## Credits
+- **Original project & engine:** Created by **[niam-n](https://github.com/niam-n)** — upstream repository at [niam-n/minecraft-vtuber](https://github.com/niam-n/minecraft-vtuber).
+- **Video export additions (fork):** Recorded video upload, frame-by-frame tracking, and GPU WebCodecs 720p/1080p MP4/WebM export (powered by [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) and [webm-muxer](https://github.com/Vanilagy/webm-muxer)).
