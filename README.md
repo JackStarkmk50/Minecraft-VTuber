@@ -118,4 +118,4 @@ the MC Skin VTuber Studio app.
 
 ## Credits
 - **Original project & engine:** Created by **[niam-n](https://github.com/niam-n)** — upstream repository at [niam-n/minecraft-vtuber](https://github.com/niam-n/minecraft-vtuber).
-- **Video export additions (fork):** Recorded video upload, frame-by-frame tracking, and GPU WebCodecs 720p/1080p MP4/WebM export (powered by [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) and [webm-muxer](https://github.com/Vanilagy/webm-muxer)).
+- **Recorded video export:** Added by **[JackStarkmk50](https://github.com/JackStarkmk50)** — recorded video upload, frame-by-frame tracking, and GPU WebCodecs 720p/1080p MP4/WebM export (powered by [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) and [webm-muxer](https://github.com/Vanilagy/webm-muxer)).
